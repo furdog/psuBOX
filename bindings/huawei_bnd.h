@@ -1,8 +1,15 @@
 #include "psu_box_ui.h"
 #include "twai_dri.h"
-#include <cstdint>
-#include <stdint.h>
+
 struct psu_box_ui ui;
+
+/******************************************************************************
+ * SETTINGS
+ *****************************************************************************/
+/*struct settings {
+	float set_voltage;
+	float set_current;
+};*/
 
 /******************************************************************************
  * PSU
@@ -11,7 +18,40 @@ char psu_dev_info_str[0xFF];
 bool psu_dev_info_conn_established = false;
 
 #include "delta_time.h"
+
+#define HUAPSU_LOG(a) printf a
 #include "huawei_psu.h"
+
+static void huapsu_print_all(struct huapsu *self)
+{
+	uint8_t iter;
+
+	for (iter = 0; iter < HUAPSU_MAX_ENTRIES; iter++) {
+		struct huapsu_val_entry entry;
+
+		if (!huapsu_get_param_entry(self, iter, &entry)) {
+			continue;
+		}
+
+		printf("%30s: %f %s\n", entry.meta.name,
+		       (float)entry.value / (float)entry.bits_per_unit,
+		       entry.meta.unit);
+	}
+
+	printf("\n");
+
+	for (iter = 0; iter < HUAPSU_MAX_ENTRIES; iter++) {
+		struct huapsu_val_entry entry;
+
+		if (!huapsu_get_data_value(self, iter, &entry)) {
+			continue;
+		}
+
+		printf("%30s: %f %s\n", entry.meta.name,
+		       (float)entry.value / (float)entry.bits_per_unit,
+		       entry.meta.unit);
+	}
+}
 
 #define CHARGE_COUNTER_IMPL
 #include "charge_counter.h"
@@ -57,6 +97,8 @@ void loop_psuBOX()
 	uint32_t delta_time_ms = delta_time_update_ms(&dt, millis());
 	struct huapsu_frame frame;
 
+	static uint32_t log_all_timer_ms = 0U;
+
 	esp32_twai_update();
 
 	/* Bounded loop to prevent deadlock */
@@ -98,6 +140,14 @@ void loop_psuBOX()
 		chgc_set_voltage_V(&chgc, voltage.value / 102.4f);
 		chgc_set_current_A(&chgc, current.value / 102.4f);
 		chgc_update(&chgc, delta_time_ms);
+	}
+
+	/** Log some info every 5 sec. */
+	log_all_timer_ms += delta_time_ms;
+
+	if (log_all_timer_ms >= 5000U) {
+		log_all_timer_ms = 0U;
+		huapsu_print_all(&huapsu_dri);
 	}
 }
 
@@ -153,7 +203,7 @@ void loop(void)
 			       HUAPSU_PARAM_ID_OFFLINE_OUTPUT_VOLTAGE_V,
 			       ui.set_voltage_V * 1024.0f);
 	huapsu_set_param_value(
-	    &huapsu_dri, HUAPSU_PARAM_ID_OVERVOLTAGE_PROTECTION_V, 400 * 1024);
+	    &huapsu_dri, HUAPSU_PARAM_ID_OVERVOLTAGE_PROTECTION_V, ui.max_voltage_V * 1024);
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_ONLINE_CURRENT_LIMIT_RATIO,
 			       current_limit);
