@@ -59,8 +59,13 @@ struct huapsu_frame {
 enum huapsu_msg_id {
 	HUAPSU_MSG_ID_DATA_REQU = 0x108040FE,
 	HUAPSU_MSG_ID_DATA_ANSW = 0x1081407F,
+	HUAPSU_MSG_ID_UNKNOWN_0 = 0x1081407E, /** Usually means last frame? */
 	HUAPSU_MSG_ID_PARAM_SET = 0x108180FE,
-	HUAPSU_MSG_ID_PARAM_ACK = 0x1081807E
+	HUAPSU_MSG_ID_PARAM_ACK = 0x1081807E,
+	HUAPSU_MSG_ID_UNKNOWN_1 = 0x1000107E,
+	HUAPSU_MSG_ID_UNKNOWN_2 = 0x100011FE,
+	HUAPSU_MSG_ID_UNKNOWN_3 = 0x1001107E,
+	HUAPSU_MSG_ID_UNKNOWN_4 = 0x1001117E
 };
 
 enum huapsu_answ_code {
@@ -108,12 +113,11 @@ extern const struct huapsu_meta g_huapsu_param_meta[HUAPSU_PARAM_ID_COUNT];
 #ifndef HUAPSU_NO_IMPL
 /** huapsu_param_id metadata array (Values 0 to 4). */
 const struct huapsu_meta g_huapsu_param_meta[HUAPSU_PARAM_ID_COUNT] = {
-    {	   "Online output voltage", "V"},
-    {	  "Offline output voltage", "V"},
-    {	  "Overvoltage protection", "V"},
-    { "Online current limit ratio",  ""},
-    {"Offline current limit ratio",  ""}
-};
+    {"Online output voltage", "V"},
+    {"Offline output voltage", "V"},
+    {"Overvoltage protection", "V"},
+    {"Online current limit ratio", ""},
+    {"Offline current limit ratio", ""}};
 
 /** Maps param ID into continuous, flat range without gaps.
  *  Starts from 0. Returns 0xFFU in case of bad vid */
@@ -153,7 +157,7 @@ uint8_t huapsu_map_slot_to_param_id(uint8_t vid)
  * DATA (Read-only fields).
  *****************************************************************************/
 enum huapsu_data_id {
-	/*HUAPSU_DATA_ID_UNKNOWN0		       = 0x0EU,*/
+	/*HUAPSU_DATA_ID_FRAME_COUNT	       = 0x0EU,*/
 	HUAPSU_DATA_ID_IN_POWER_W	       = 0x70U,
 	HUAPSU_DATA_ID_IN_FREQ_HZ	       = 0x71U,
 	HUAPSU_DATA_ID_IN_CURRENT_A	       = 0x72U,
@@ -166,7 +170,7 @@ enum huapsu_data_id {
 	HUAPSU_DATA_ID_IN_TEMP_C	       = 0x80U,
 	HUAPSU_DATA_ID_OUT_CURRENT0_A	       = 0x81U,
 	HUAPSU_DATA_ID_OUT_CURRENT1_A	       = 0x82U,
-	/*HUAPSU_DATA_ID_UNKNOWN1		       = 0x83U,*/
+	/*HUAPSU_DATA_ID_FRAME_END	       = 0x83U,*/
 
 	HUAPSU_DATA_ID_COUNT   = 12U,
 	HUAPSU_DATA_ID_INVALID = 0xFFU
@@ -178,18 +182,18 @@ extern const struct huapsu_meta g_huapsu_data_meta[HUAPSU_DATA_ID_COUNT];
 /** huapsu_data_id metadata array (Indexed from 0x70U to 0x83U, with gaps
  * filled). */
 const struct huapsu_meta g_huapsu_data_meta[HUAPSU_DATA_ID_COUNT] = {
-    {		    "Input power",  "W"}, /* 0x70 */
-    {		"Input frequency", "Hz"}, /* 0x71 */
-    {		  "Input current",  "A"}, /* 0x72 */
-    {		   "Output power",  "W"}, /* 0x73 */
-    {		     "Efficiency",  "%"}, /* 0x74 */
-    {		 "Output voltage",  "V"}, /* 0x75 */
-    {"Output current limit ratio",   ""}, /* 0x76 */
-    {		  "Input voltage",  "V"}, /* 0x78 */
-    {	     "Output temperature",  "C"}, /* 0x7F */
-    {	      "Input temperature",  "C"}, /* 0x80 */
-    {	       "Output current 0",  "A"}, /* 0x81 */
-    {	       "Output current 1",  "A"}  /* 0x82 */
+    {"Input power", "W"},		/* 0x70 */
+    {"Input frequency", "Hz"},		/* 0x71 */
+    {"Input current", "A"},		/* 0x72 */
+    {"Output power", "W"},		/* 0x73 */
+    {"Efficiency", "%"},		/* 0x74 */
+    {"Output voltage", "V"},		/* 0x75 */
+    {"Output current limit ratio", ""}, /* 0x76 */
+    {"Input voltage", "V"},		/* 0x78 */
+    {"Output temperature", "C"},	/* 0x7F */
+    {"Input temperature", "C"},		/* 0x80 */
+    {"Output current 0", "A"},		/* 0x81 */
+    {"Output current 1", "A"}		/* 0x82 */
 };
 
 /** Maps data ID into continuous, flat range without gaps.
@@ -199,10 +203,7 @@ uint8_t huapsu_map_data_id_to_slot(uint8_t vid)
 	const uint8_t invalid_id = 0xFFU;
 
 	const struct huapsu_id_range ranges[3U] = {
-	    {0x70U, 0x76U},
-	       {0x78U, 0x78U},
-		  {0x7FU, 0x82U}
-	};
+	    {0x70U, 0x76U}, {0x78U, 0x78U}, {0x7FU, 0x82U}};
 
 	const struct huapsu_id_range *range = NULL;
 
@@ -257,6 +258,7 @@ enum huapsu_err {
 	HUAPSU_ERR_INVALID_ANSWER,
 	HUAPSU_ERR_INVALID_ID,
 	HUAPSU_ERR_INVALID_DLC,
+	HUAPSU_ERR_INVALID_PARAM_ID,
 	HUAPSU_ERR_INVALID_DATA_ID
 };
 
@@ -501,7 +503,7 @@ void huapsu_frame_error(struct huapsu *self, const uint8_t err_code,
 	self->err_code	= err_code;
 	self->err_state = self->state;
 
-	HUAPSU_LOG(("[+%04ums] Frame error! State: %u, code: %u, frame: ",
+	HUAPSU_LOG(("[+%04ums] Frame error! code: %u, state: %u, frame: ",
 		    self->err_delta_r1ms, err_code, self->state));
 	huapsu_print_frame(frame);
 
@@ -561,7 +563,7 @@ bool huapsu_parse_param_frame(struct huapsu		*self,
 		if (slot != (uint8_t)-1) {
 			self->param_entries[slot].value = value;
 		} else {
-			huapsu_frame_error(self, HUAPSU_ERR_INVALID_DATA_ID,
+			huapsu_frame_error(self, HUAPSU_ERR_INVALID_PARAM_ID,
 					   frame);
 		}
 	} else {
@@ -604,6 +606,11 @@ bool huapsu_parse_data_frame(struct huapsu	       *self,
 		slot = huapsu_map_data_id_to_slot(data_id);
 		if (slot != (uint8_t)-1) {
 			huapsu_receive_data(self, slot, frame);
+			/* NOLINTBEGIN (readability-magic-numbers) */
+		} else if ((data_id == 0x0EU) || (data_id == 0x83U)) {
+			/* NOLINTEND (readability-magic-numbers) */
+			/** Special case (filter certain ID's). */
+			/** Don't throw error for these. */
 		} else {
 			huapsu_frame_error(self, HUAPSU_ERR_INVALID_DATA_ID,
 					   frame);
@@ -640,6 +647,13 @@ bool huapsu_parse_input_frame(struct huapsu		*self,
 		}
 		break;
 
+	case HUAPSU_MSG_ID_UNKNOWN_0:
+	case HUAPSU_MSG_ID_UNKNOWN_1:
+	case HUAPSU_MSG_ID_UNKNOWN_2:
+	case HUAPSU_MSG_ID_UNKNOWN_3:
+	case HUAPSU_MSG_ID_UNKNOWN_4:
+		break;
+
 	default:
 		huapsu_frame_error(self, HUAPSU_ERR_INVALID_ID, frame);
 		break;
@@ -659,7 +673,8 @@ uint8_t huapsu_state_rx(struct huapsu *self)
 	enum huapsu_event event = HUAPSU_EVENT_NONE;
 
 	if (self->rx_frame.dlc >= 0) {
-		huapsu_print(self, "msg arrived");
+		HUAPSU_LOG(("RX: "));
+		huapsu_print_frame(&self->rx_frame);
 
 		if (!huapsu_parse_input_frame(self, &self->rx_frame)) {
 			event = HUAPSU_EVENT_ERROR;

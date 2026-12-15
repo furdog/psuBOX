@@ -1,5 +1,7 @@
 #include "psu_box_ui.h"
 #include "twai_dri.h"
+#include <cstdint>
+#include <stdint.h>
 
 struct psu_box_ui ui;
 
@@ -19,7 +21,7 @@ bool psu_dev_info_conn_established = false;
 
 #include "delta_time.h"
 
-#define HUAPSU_LOG(a) printf a
+/* #define HUAPSU_LOG(a) printf a */ /* DEBUG ONLY */
 #include "huawei_psu.h"
 
 static void huapsu_print_all(struct huapsu *self)
@@ -29,7 +31,8 @@ static void huapsu_print_all(struct huapsu *self)
 	for (iter = 0; iter < HUAPSU_MAX_ENTRIES; iter++) {
 		struct huapsu_val_entry entry;
 
-		if (!huapsu_get_param_entry(self, iter, &entry)) {
+		if (!huapsu_get_param_entry(self, iter, &entry) ||
+		    !entry.initialized) {
 			continue;
 		}
 
@@ -43,7 +46,8 @@ static void huapsu_print_all(struct huapsu *self)
 	for (iter = 0; iter < HUAPSU_MAX_ENTRIES; iter++) {
 		struct huapsu_val_entry entry;
 
-		if (!huapsu_get_data_value(self, iter, &entry)) {
+		if (!huapsu_get_data_value(self, iter, &entry) ||
+		    !entry.initialized) {
 			continue;
 		}
 
@@ -87,14 +91,13 @@ void setup_psuBOX()
 	chgc_set_config(&chgc, chgc_cfg);
 }
 
-void loop_psuBOX()
+void loop_psuBOX(uint32_t delta_time_ms)
 {
 	uint8_t iter;
 
 	huapsu_val_entry voltage;
 	huapsu_val_entry current;
 
-	uint32_t delta_time_ms = delta_time_update_ms(&dt, millis());
 	struct huapsu_frame frame;
 
 	static uint32_t log_all_timer_ms = 0U;
@@ -172,6 +175,9 @@ void setup()
 
 void loop(void)
 {
+	static uint32_t ui_update_timer = 0U;
+	uint32_t	delta_time_ms	= delta_time_update_ms(&dt, millis());
+
 	huapsu_val_entry voltage;
 	huapsu_val_entry current;
 
@@ -191,10 +197,16 @@ void loop(void)
 		ui.out_current_A = 0;
 	}
 
-	psu_box_ui_stats_update(&ui);
-	psu_box_ui_info_update(&ui, psu_dev_info_str);
+	ui_update_timer += delta_time_ms;
 
-	lvgl_dri_update();
+	if (ui_update_timer >= 250U) {
+		ui_update_timer = 0u;
+
+		psu_box_ui_stats_update(&ui);
+		psu_box_ui_info_update(&ui, psu_dev_info_str);
+
+		lvgl_dri_update();
+	}
 
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_ONLINE_OUTPUT_VOLTAGE_V,
@@ -202,8 +214,9 @@ void loop(void)
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_OFFLINE_OUTPUT_VOLTAGE_V,
 			       ui.set_voltage_V * 1024.0f);
-	huapsu_set_param_value(
-	    &huapsu_dri, HUAPSU_PARAM_ID_OVERVOLTAGE_PROTECTION_V, ui.max_voltage_V * 1024);
+	huapsu_set_param_value(&huapsu_dri,
+			       HUAPSU_PARAM_ID_OVERVOLTAGE_PROTECTION_V,
+			       ui.max_voltage_V * 1024);
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_ONLINE_CURRENT_LIMIT_RATIO,
 			       current_limit);
@@ -211,5 +224,5 @@ void loop(void)
 			       HUAPSU_PARAM_ID_OFFLINE_CURRENT_LIMIT_RATIO,
 			       current_limit);
 
-	loop_psuBOX();
+	loop_psuBOX(delta_time_ms);
 }
