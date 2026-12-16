@@ -8,10 +8,12 @@ struct psu_box_ui ui;
 /******************************************************************************
  * SETTINGS
  *****************************************************************************/
-/*struct settings {
-	float set_voltage;
-	float set_current;
-};*/
+struct settings {
+	float set_voltage_V;
+	float set_current_A;
+} settings;
+
+#include "huawei_fs.h"
 
 /******************************************************************************
  * PSU
@@ -163,8 +165,15 @@ void loop_psuBOX(uint32_t delta_time_ms)
 
 void setup()
 {
+	fs_init(&settings);
+
 	lvgl_dri_setup();
 	psu_box_ui_init(&ui);
+
+	/* Restore settings from flash */
+	ui.set_voltage_V = settings.set_voltage_V;
+	ui.set_current_A = settings.set_current_A;
+
 	ui.min_voltage_V = 300;
 	ui.max_voltage_V = 400;
 	ui.min_current_A = 0;
@@ -208,20 +217,28 @@ void loop(void)
 		psu_box_ui_info_update(&ui, psu_dev_info_str);
 
 		lvgl_dri_update();
+		fs_update(&settings, 250U);
 	}
 
-	huapsu_set_param_value(&huapsu_dri,
-			       HUAPSU_PARAM_ID_ONLINE_OUTPUT_VOLTAGE_V,
-			       ui.set_voltage_V * 1024.0f);
+	if (huapsu_set_param_value(&huapsu_dri,
+				   HUAPSU_PARAM_ID_ONLINE_OUTPUT_VOLTAGE_V,
+				   ui.set_voltage_V * 1024.0f)) {
+		settings.set_voltage_V = ui.set_voltage_V;
+		fs_commit_settings(&settings);
+	}
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_OFFLINE_OUTPUT_VOLTAGE_V,
 			       ui.set_voltage_V * 1024.0f);
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_OVERVOLTAGE_PROTECTION_V,
 			       ui.max_voltage_V * 1024);
-	huapsu_set_param_value(&huapsu_dri,
-			       HUAPSU_PARAM_ID_ONLINE_CURRENT_LIMIT_RATIO,
-			       current_limit);
+
+	if (huapsu_set_param_value(&huapsu_dri,
+				   HUAPSU_PARAM_ID_ONLINE_CURRENT_LIMIT_RATIO,
+				   current_limit)) {
+		settings.set_current_A = ui.set_current_A;
+		fs_commit_settings(&settings);
+	}
 	huapsu_set_param_value(&huapsu_dri,
 			       HUAPSU_PARAM_ID_OFFLINE_CURRENT_LIMIT_RATIO,
 			       current_limit);
