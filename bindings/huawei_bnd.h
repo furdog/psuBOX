@@ -11,6 +11,7 @@ struct psu_box_ui ui;
 struct settings {
 	float set_voltage_V;
 	float set_current_A;
+	bool  charging_enabled;
 } settings;
 
 #include "huawei_fs.h"
@@ -173,6 +174,7 @@ void setup()
 	/* Restore settings from flash */
 	ui.set_voltage_V = settings.set_voltage_V;
 	ui.set_current_A = settings.set_current_A;
+	ui.charging_enabled = settings.charging_enabled;
 
 	ui.min_voltage_V = 300;
 	ui.max_voltage_V = 400;
@@ -192,8 +194,14 @@ void loop(void)
 	huapsu_val_entry voltage;
 	huapsu_val_entry current;
 
-	float current_limit = (ui.set_current_A / ui.max_current_A) *
-			      (ui.charging_enabled ? 1.0f : 0.0f) * 1024.0f;
+	float current_limit = 0.0F;
+	if (ui.charging_enabled) {
+		current_limit =
+		    (ui.set_current_A / ui.max_current_A) * 1024.0F;
+	} else {
+		/** Provide 1A while stopped */
+		current_limit = (1.0F / ui.max_current_A) * 1024.0F;
+	}
 
 	if (huapsu_dri.online &&
 	    huapsu_get_data_value(&huapsu_dri, HUAPSU_DATA_ID_OUT_VOLTAGE_V,
@@ -236,6 +244,7 @@ void loop(void)
 	if (huapsu_set_param_value(&huapsu_dri,
 				   HUAPSU_PARAM_ID_ONLINE_CURRENT_LIMIT_RATIO,
 				   current_limit)) {
+		settings.charging_enabled = ui.charging_enabled;
 		settings.set_current_A = ui.set_current_A;
 		fs_commit_settings(&settings);
 	}
