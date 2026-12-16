@@ -176,6 +176,10 @@ void setup()
 	ui.set_current_A = settings.set_current_A;
 	ui.charging_enabled = settings.charging_enabled;
 
+	if (ui.charging_enabled) {
+		ui.arm_state = PSU_BOX_UI_STATE_ENABLED;
+	}
+
 	ui.min_voltage_V = 300;
 	ui.max_voltage_V = 400;
 	ui.min_current_A = 0;

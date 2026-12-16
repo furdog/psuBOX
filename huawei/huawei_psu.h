@@ -329,7 +329,7 @@ void huapsu_init(struct huapsu *self, enum huapsu_hw_variant variant);
 
 #ifndef HUAPSU_NO_IMPL
 const struct huapsu_config g_huapsu_config_r33640g1 = {
-    300U * 1024U, 400U * 1024U, 37U * 1024U, 15000U * 1024U};
+    290U * 1024U, 408U * 1024U, 37U * 1024U, 15000U * 1024U};
 
 const struct huapsu_config g_huapsu_config_r4875g1 = {
     42U * 1024U, 58U * 1024U, 75U * 1024U, 15000U * 1024U};
