@@ -55,6 +55,8 @@ static void huapsu_print_all(struct huapsu *self)
 		       (float)entry.value / (float)entry.bits_per_unit,
 		       entry.meta.unit);
 	}
+
+	printf("\n\n");
 }
 
 #define CHARGE_COUNTER_IMPL

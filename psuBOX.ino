@@ -1,11 +1,11 @@
-//#define USE_ELTEK
-#define USE_HUAWEI
+//#define VARIANT_ELTEK
+//#define VARIANT_HUAWEI
 
 /** Bindings */
-#ifdef USE_ELTEK
+#ifdef VARIANT_ELTEK
 #include "eltek_valere_bnd.h"
 #endif
 
-#ifdef USE_HUAWEI
+#ifdef VARIANT_HUAWEI
 #include "huawei_bnd.h"
 #endif

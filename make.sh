@@ -1,5 +1,21 @@
 #!/bin/bash
 
+# Set environment variables
+if [ -z "${GIT_REPO_VERSION+x}" ]; then
+	export GIT_REPO_VERSION=$(git describe --tags)
+fi
+
+# 2. Get the branch (e.g., test/name)
+raw_branch=$(git rev-parse --abbrev-ref HEAD)
+
+# 3. Replace / with - and export (e.g., test-name)
+export GIT_REPO_BRANCH=${raw_branch//\//-}
+
+# 4. Combine them into your final name
+export FULL_VERSION="${GIT_REPO_VERSION}-${GIT_REPO_BRANCH}"
+
+echo $FULL_VERSION
+
 # Setup verbose output and fail on errors
 export PS4="\e[34m>> \e[37m"; set -x; set -e
 
@@ -25,21 +41,32 @@ trap cleanup_and_exit EXIT
 ###############################################################################
 COMPILER="$PWD"/tools/arduino-cli
 
-SERIAL_PORT=COM2
+export PROJECT="psuBOX"
 MONITOR_BAUD=921600
 export OTA_IP="10.10.10.10"
 
-export TARGET_NAME="psuBOX"
-export TARGET=psu_box_esp32
+if [ -z "${PORT+x}" ]; then
+	PORT=COM97
+fi
+
+if [ -z "${HARDWARE+x}" ]; then
+	export HARDWARE="esp32"
+fi
+
+if [ -z "${VARIANT+x}" ]; then
+	export VARIANT="ELTEK"
+fi
 #export TARGET=touch_calib
 
 #EXTRA_FLAGS="-v"
+EXTRA_BUILD_FLAGS="--build-property build.extra_flags=\"-DVARIANT_${VARIANT}\""
 
 ###############################################################################
 # TARGETS AVAILABLE
 ###############################################################################
+export DEVICE_ID=$PROJECT"_"$HARDWARE"_"$VARIANT"_"$FULL_VERSION
 
-if [ "$TARGET" == "psu_box_esp32" ] || [ "$TARGET" == "touch_calib" ]; then
+if [ "$HARDWARE" == "esp32" ] || [ "$TARGET" == "touch_calib" ]; then
 	BOARD=esp32:esp32:nodemcu-32s
 	UPLOADSPEED=:UploadSpeed=921600
 
@@ -47,7 +74,7 @@ if [ "$TARGET" == "psu_box_esp32" ] || [ "$TARGET" == "touch_calib" ]; then
 	       --build-property upload.maximum_size=1638400'
 	echo "PROPS: " ${PROPS}
 else
-	echo "Bad target!"
+	echo "Bad hardware!"
 	exit 1
 fi
 
@@ -118,17 +145,24 @@ compile() {
 	while ! ${COMPILER} compile -b ${BOARD}${FQBN} --warnings "all" \
 			   ${PROPS} -e --libraries "../libraries/" \
 			   --library "../ui/build/_deps/lvgl-src" \
-			   ${EXTRA_FLAGS}; do
+			   ${EXTRA_FLAGS} ${EXTRA_BUILD_FLAGS}; do
 		read -p "Press any key to continue "
 		exit
 	done
+
+	# Rename binaries
+	local BOARD_PATH="${BOARD//:/\.}"  # Replace ':' with '.'
+	local BUILD_PATH="build/${BOARD_PATH}"
+	local FILE="${BUILD_PATH}/$(basename "$PWD")"
+	cp "${FILE}.ino.bin" "${BUILD_PATH}/${DEVICE_ID}.bin"
+	cp "${FILE}.ino.merged.bin" "${BUILD_PATH}/${DEVICE_ID}_M.bin"
 }
 
 # Function to monitor
 monitor() {
-	if [ -n "${SERIAL_PORT+x}" ]; then
+	if [ -n "${PORT+x}" ]; then
 		while true; do
-			${COMPILER} monitor -p ${SERIAL_PORT} \
+			${COMPILER} monitor -p ${PORT} \
 			      --config baudrate=${MONITOR_BAUD} ${EXTRA_FLAGS};
 			sleep 1
 		done
@@ -136,9 +170,9 @@ monitor() {
 }
 
 upload() {
-	if [ -n "${SERIAL_PORT+x}" ]; then
+	if [ -n "${PORT+x}" ]; then
 		while ! ${COMPILER} upload -b ${BOARD}${FQBN} \
-				   -p ${SERIAL_PORT} ${EXTRA_FLAGS}; do
+				   -p ${PORT} ${EXTRA_FLAGS}; do
 			sleep 1
 		done
 	fi
