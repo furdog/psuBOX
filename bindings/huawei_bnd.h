@@ -6,6 +6,7 @@
 struct psu_box_ui ui;
 
 #define HUAPSU_CONTACTOR_PIN 25
+#define HUAPSU_MAX_VOLTAGE_DEVIATION_V 5
 
 /******************************************************************************
  * SETTINGS
@@ -164,6 +165,17 @@ void loop_psuBOX(uint32_t delta_time_ms)
 	}
 }
 
+bool psu_deviation(float set_voltage, float present_voltage)
+{
+	float diff = set_voltage - present_voltage;
+
+	if (isnan(diff)) {
+		return true;
+	}
+
+	return (fabsf(diff) >= HUAPSU_MAX_VOLTAGE_DEVIATION_V);
+}
+
 /******************************************************************************
  * DISPLAY
  *****************************************************************************/
@@ -177,8 +189,8 @@ void setup()
 	psu_box_ui_init(&ui);
 
 	/* Restore settings from flash */
-	ui.set_voltage_V = settings.set_voltage_V;
-	ui.set_current_A = settings.set_current_A;
+	ui.set_voltage_V    = settings.set_voltage_V;
+	ui.set_current_A    = settings.set_current_A;
 	ui.charging_enabled = settings.charging_enabled;
 
 	if (ui.charging_enabled) {
@@ -236,7 +248,8 @@ void loop(void)
 		lvgl_dri_update();
 		fs_update(&settings, 250U);
 
-		if (settings.charging_enabled) {
+		if (huapsu_dri.online && settings.charging_enabled &&
+		    !psu_deviation(ui.set_voltage_V, ui.out_voltage_V)) {
 			digitalWrite(HUAPSU_CONTACTOR_PIN, HIGH);
 		} else {
 			digitalWrite(HUAPSU_CONTACTOR_PIN, LOW);
@@ -260,7 +273,7 @@ void loop(void)
 				   HUAPSU_PARAM_ID_ONLINE_CURRENT_LIMIT_RATIO,
 				   current_limit)) {
 		settings.charging_enabled = ui.charging_enabled;
-		settings.set_current_A = ui.set_current_A;
+		settings.set_current_A	  = ui.set_current_A;
 		fs_commit_settings(&settings);
 	}
 	huapsu_set_param_value(&huapsu_dri,
