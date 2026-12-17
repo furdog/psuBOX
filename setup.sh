@@ -5,11 +5,9 @@ if [[ ! -d "tools/" ]]; then
 	mkdir -p tools
 	cd tools
 
-	curl -L https://github.com/arduino/arduino-cli/releases/download/v1.1.1/arduino-cli_1.1.1_Windows_64bit.zip > arduino-cli.zip
-	unzip arduino-cli.zip arduino-cli.exe
-	rm arduino-cli.zip
+	curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
 
-	./arduino-cli core install esp32:esp32 --config-file ../.cli-config.yml
+	./bin/arduino-cli core install esp32:esp32 --config-file ../.cli-config.yml
 
 	cd ..
 fi

@@ -39,7 +39,7 @@ trap cleanup_and_exit EXIT
 ###############################################################################
 # CONFIGURATION:
 ###############################################################################
-COMPILER="$PWD"/tools/arduino-cli
+COMPILER="$PWD"/tools/bin/arduino-cli
 
 export PROJECT="psuBOX"
 MONITOR_BAUD=921600
@@ -91,7 +91,7 @@ compile() {
 	echo "Initial setup..."
 
 	# Setup tools and libraries
-	./setup.sh
+	sh ./setup.sh
 	if [[ $? -ne 0 ]]; then
 	    echo "FATAL ERROR: Setup failed."
 	    exit 1
@@ -101,7 +101,7 @@ compile() {
 	echo "Testing..."
 
 	cd ui
-	./make.sh
+	sh ./make.sh
 	if [[ $? -ne 0 ]]; then
 	    echo "FATAL ERROR: Test failed."
 	    exit 1
@@ -212,6 +212,8 @@ elif [[ "$1" == "web" && ( "$2" == "upload" || "$2" == "flash" ) ]]; then
 elif [ "$1" == "web" ]; then
 	compile
 	web_upload
+elif [ "$1" == "build" ]; then
+	compile
 else
 	compile
 	upload
