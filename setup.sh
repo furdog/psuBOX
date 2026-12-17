@@ -2,6 +2,9 @@
 
 #SETUP tools
 if [[ ! -d "tools/" ]]; then
+	# Alpine setup
+	apk add musl-dev cmake make gcc g++ cppcheck sdl2-dev || true
+
 	mkdir -p tools
 	cd tools
 

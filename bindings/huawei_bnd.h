@@ -5,6 +5,8 @@
 
 struct psu_box_ui ui;
 
+#define HUAPSU_CONTACTOR_PIN 25
+
 /******************************************************************************
  * SETTINGS
  *****************************************************************************/
@@ -75,6 +77,9 @@ struct chgc_config chgc_cfg;
 void setup_psuBOX()
 {
 	Serial.begin(921600);
+
+	pinMode(HUAPSU_CONTACTOR_PIN, OUTPUT);
+	digitalWrite(HUAPSU_CONTACTOR_PIN, LOW);
 
 	esp32_twai_init(&twai_bus_0, 125u);
 	// esp32_twai_init(&twai_bus_1);
@@ -230,6 +235,12 @@ void loop(void)
 
 		lvgl_dri_update();
 		fs_update(&settings, 250U);
+
+		if (settings.charging_enabled) {
+			digitalWrite(HUAPSU_CONTACTOR_PIN, HIGH);
+		} else {
+			digitalWrite(HUAPSU_CONTACTOR_PIN, LOW);
+		}
 	}
 
 	if (huapsu_set_param_value(&huapsu_dri,
